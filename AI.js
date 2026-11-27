@@ -1,9 +1,19 @@
 /* ============================================================
    CHESS ARENA
-   ARTIFICIAL INTELLIGENCE ENGINE
+   ADVANCED ARTIFICIAL INTELLIGENCE ENGINE
    FILE: AI.js
-   VERSION: 1.0
-   RESPONSIBILITY: Computer chess intelligence
+   VERSION: 2.0.0
+
+   RESPONSIBILITY:
+   - Beginner AI
+   - Medium AI
+   - Advanced AI
+   - Expert AI
+   - Minimax Search
+   - Alpha-Beta Pruning
+   - Position Evaluation
+   - Tactical Analysis
+
    DEPENDENCY: Engine.js
 ============================================================ */
 
@@ -15,13 +25,14 @@
        1. CONFIGURATION
     ======================================================== */
 
-    const CONFIG = {
-        VERSION: "1.0.0",
+    const CONFIG = Object.freeze({
+
+        VERSION: "2.0.0",
 
         LEVELS: {
             EASY: 1,
             MEDIUM: 2,
-            HARD: 3,
+            ADVANCED: 3,
             EXPERT: 4
         },
 
@@ -36,14 +47,30 @@
 
         CENTER_BONUS: 12,
         CHECK_BONUS: 45,
-        CHECKMATE_SCORE: 100000
-    };
+        CHECKMATE_SCORE: 100000,
+
+        SEARCH_DEPTH: {
+            1: 1,
+            2: 2,
+            3: 3,
+            4: 4
+        },
+
+        NODE_LIMIT: {
+            1: 500,
+            2: 3000,
+            3: 12000,
+            4: 30000
+        }
+
+    });
 
     /* ========================================================
-       2. VALIDATION
+       2. ENGINE CONNECTION
     ======================================================== */
 
     function getEngine() {
+
         if (!window.ChessEngine) {
             throw new Error(
                 "[Chess AI] Engine.js is not loaded."
@@ -54,6 +81,7 @@
     }
 
     function validateState(state) {
+
         return Boolean(
             state &&
             Array.isArray(state.board) &&
@@ -63,7 +91,15 @@
         );
     }
 
+    function opposite(color) {
+
+        return color === "white"
+            ? "black"
+            : "white";
+    }
+
     function randomItem(items) {
+
         if (!items.length) return null;
 
         return items[
@@ -71,34 +107,31 @@
         ];
     }
 
-    function opposite(color) {
-        return color === "white" ? "black" : "white";
-    }
-
     /* ========================================================
-       3. PIECE EVALUATION
+       3. PIECE VALUES
     ======================================================== */
 
     function getPieceValue(piece) {
+
         if (!piece) return 0;
 
         return CONFIG.PIECE_VALUES[piece[1]] || 0;
     }
 
     function getMaterialScore(state, color) {
+
+        const engine = getEngine();
+
         const enemy = opposite(color);
 
-        const ownMaterial = getEngine().getMaterial(
-            state,
-            color
-        );
+        const own = engine.getMaterial(state, color);
 
-        const enemyMaterial = getEngine().getMaterial(
+        const opponent = engine.getMaterial(
             state,
             enemy
         );
 
-        return (ownMaterial - enemyMaterial) * 100;
+        return (own - opponent) * 100;
     }
 
     /* ========================================================
@@ -106,11 +139,13 @@
     ======================================================== */
 
     function getCenterScore(state, color) {
+
         let score = 0;
 
         const board = getEngine().getBoard(state);
 
         for (let row = 0; row < 8; row++) {
+
             for (let col = 0; col < 8; col++) {
 
                 const piece = board[row][col];
@@ -118,7 +153,9 @@
                 if (!piece) continue;
 
                 const pieceColor =
-                    piece[0] === "w" ? "white" : "black";
+                    piece[0] === "w"
+                        ? "white"
+                        : "black";
 
                 if (pieceColor !== color) continue;
 
@@ -128,13 +165,22 @@
 
                 const centrality = 7 - distance;
 
-                if (piece[1] === "N" || piece[1] === "B") {
-                    score += centrality * CONFIG.CENTER_BONUS;
+                if (
+                    piece[1] === "N" ||
+                    piece[1] === "B"
+                ) {
+
+                    score +=
+                        centrality *
+                        CONFIG.CENTER_BONUS;
                 }
 
                 if (piece[1] === "P") {
+
                     const advancement =
-                        color === "white" ? 6 - row : row - 1;
+                        color === "white"
+                            ? 6 - row
+                            : row - 1;
 
                     score += advancement * 4;
                 }
@@ -144,14 +190,14 @@
         return score;
     }
 
-    /* ========================================================
-       5. CHECK EVALUATION
-    ======================================================== */
-
     function getCheckScore(state, color) {
+
         const enemy = opposite(color);
 
-        if (getEngine().isInCheck(state, enemy)) {
+        if (
+            getEngine().isInCheck(state, enemy)
+        ) {
+
             return CONFIG.CHECK_BONUS;
         }
 
@@ -159,7 +205,7 @@
     }
 
     /* ========================================================
-       6. COMPLETE POSITION EVALUATION
+       5. COMPLETE POSITION EVALUATION
     ======================================================== */
 
     function evaluatePosition(state, aiColor) {
@@ -173,12 +219,9 @@
             return status.winner === aiColor
                 ? CONFIG.CHECKMATE_SCORE
                 : -CONFIG.CHECKMATE_SCORE;
-
         }
 
-        if (status.draw) {
-            return 0;
-        }
+        if (status.draw) return 0;
 
         let score = 0;
 
@@ -197,7 +240,7 @@
     }
 
     /* ========================================================
-       7. MOVE ANALYSIS
+       6. SINGLE MOVE ANALYSIS
     ======================================================== */
 
     function analyzeMove(state, move, aiColor) {
@@ -206,57 +249,63 @@
 
         const result = engine.makeMove(state, move);
 
-        if (!result.ok) {
-            return null;
+        if (!result || !result.ok) return null;
+
+        try {
+
+            const score = evaluatePosition(
+                state,
+                aiColor
+            );
+
+            const status = result.status || {};
+
+            return {
+
+                move: { ...move },
+
+                score,
+
+                check: Boolean(status.check),
+
+                checkmate: Boolean(status.checkmate),
+
+                draw: Boolean(status.draw)
+
+            };
+
+        } finally {
+
+            engine.undoMove(state);
+
         }
-
-        const score = evaluatePosition(
-            state,
-            aiColor
-        );
-
-        const status = result.status;
-
-        engine.undoMove(state);
-
-        return {
-            move: { ...move },
-            score,
-            check: Boolean(status.check),
-            checkmate: Boolean(status.checkmate),
-            draw: Boolean(status.draw)
-        };
     }
 
     /* ========================================================
-       8. ANALYZE ALL LEGAL MOVES
+       7. ANALYZE ALL LEGAL MOVES
     ======================================================== */
 
     function analyzeMoves(state) {
 
-        if (!validateState(state)) {
-            return [];
-        }
+        if (!validateState(state)) return [];
 
         const engine = getEngine();
 
         const aiColor = engine.getTurn(state);
 
-        const legalMoves = engine.getLegalMoves(state);
+        const moves = engine.getLegalMoves(state);
 
         const results = [];
 
-        for (const move of legalMoves) {
+        for (const move of moves) {
 
-            const analysis = analyzeMove(
+            const result = analyzeMove(
                 state,
                 move,
                 aiColor
             );
 
-            if (analysis) {
-                results.push(analysis);
-            }
+            if (result) results.push(result);
         }
 
         return results.sort(
@@ -265,7 +314,212 @@
     }
 
     /* ========================================================
-       9. DIFFICULTY SYSTEM
+       8. MINIMAX + ALPHA BETA
+    ======================================================== */
+
+    function minimax(
+        state,
+        depth,
+        alpha,
+        beta,
+        aiColor,
+        search
+    ) {
+
+        const engine = getEngine();
+
+        search.nodes++;
+
+        if (
+            search.nodes >= search.nodeLimit ||
+            depth <= 0
+        ) {
+
+            return evaluatePosition(
+                state,
+                aiColor
+            );
+        }
+
+        const status = engine.getStatus(state);
+
+        if (status.checkmate || status.draw) {
+
+            return evaluatePosition(
+                state,
+                aiColor
+            );
+        }
+
+        const moves = engine.getLegalMoves(state);
+
+        if (!moves.length) {
+
+            return evaluatePosition(
+                state,
+                aiColor
+            );
+        }
+
+        const maximizing =
+            engine.getTurn(state) === aiColor;
+
+        let best = maximizing
+            ? -Infinity
+            : Infinity;
+
+        for (const move of moves) {
+
+            if (search.nodes >= search.nodeLimit) {
+                break;
+            }
+
+            const result = engine.makeMove(
+                state,
+                move
+            );
+
+            if (!result || !result.ok) continue;
+
+            let score;
+
+            try {
+
+                score = minimax(
+                    state,
+                    depth - 1,
+                    alpha,
+                    beta,
+                    aiColor,
+                    search
+                );
+
+            } finally {
+
+                engine.undoMove(state);
+
+            }
+
+            if (maximizing) {
+
+                best = Math.max(best, score);
+
+                alpha = Math.max(alpha, best);
+
+            } else {
+
+                best = Math.min(best, score);
+
+                beta = Math.min(beta, best);
+
+            }
+
+            if (beta <= alpha) break;
+        }
+
+        return best === Infinity || best === -Infinity
+            ? evaluatePosition(state, aiColor)
+            : best;
+    }
+
+    /* ========================================================
+       9. DEEP MOVE ANALYSIS
+    ======================================================== */
+
+    function analyzeDeepMoves(state, level) {
+
+        const engine = getEngine();
+
+        const aiColor = engine.getTurn(state);
+
+        const moves = engine.getLegalMoves(state);
+
+        const depth = CONFIG.SEARCH_DEPTH[level];
+
+        const search = {
+
+            nodes: 0,
+
+            nodeLimit: CONFIG.NODE_LIMIT[level]
+
+        };
+
+        const results = [];
+
+        for (const move of moves) {
+
+            if (search.nodes >= search.nodeLimit) {
+
+                break;
+            }
+
+            const result = engine.makeMove(
+                state,
+                move
+            );
+
+            if (!result || !result.ok) continue;
+
+            let score;
+
+            try {
+
+                score = minimax(
+                    state,
+                    depth - 1,
+                    -Infinity,
+                    Infinity,
+                    aiColor,
+                    search
+                );
+
+            } finally {
+
+                engine.undoMove(state);
+
+            }
+
+            results.push({
+
+                move: { ...move },
+
+                score,
+
+                check: Boolean(
+                    result.status &&
+                    result.status.check
+                ),
+
+                checkmate: Boolean(
+                    result.status &&
+                    result.status.checkmate
+                ),
+
+                draw: Boolean(
+                    result.status &&
+                    result.status.draw
+                )
+
+            });
+        }
+
+        results.sort(
+            (a, b) => b.score - a.score
+        );
+
+        return {
+
+            results,
+
+            nodes: search.nodes,
+
+            depth
+
+        };
+    }
+
+    /* ========================================================
+       10. DIFFICULTY NORMALIZATION
     ======================================================== */
 
     function normalizeDifficulty(difficulty) {
@@ -273,15 +527,22 @@
         if (typeof difficulty === "string") {
 
             const levels = {
+
                 easy: 1,
                 beginner: 1,
+
                 medium: 2,
+
                 hard: 3,
                 advanced: 3,
+
                 expert: 4
+
             };
 
-            return levels[difficulty.toLowerCase()] || 1;
+            return levels[
+                difficulty.toLowerCase()
+            ] || 1;
         }
 
         const level = Number(difficulty) || 1;
@@ -289,42 +550,59 @@
         return Math.max(1, Math.min(4, level));
     }
 
-    function selectMove(analyses, difficulty) {
+    /* ========================================================
+       11. BEGINNER AI
+       Random legal moves.
+    ======================================================== */
+
+    function selectBeginnerMove(analyses) {
+
+        return randomItem(analyses);
+    }
+
+    /* ========================================================
+       12. MEDIUM AI
+       Basic tactical understanding.
+    ======================================================== */
+
+    function selectMediumMove(analyses) {
 
         if (!analyses.length) return null;
 
-        const level = normalizeDifficulty(difficulty);
+        const candidates = analyses.slice(0, 8);
 
-        // Level 1: Completely random legal move.
+        return randomItem(candidates);
+    }
 
-        if (level === 1) {
+    /* ========================================================
+       13. ADVANCED AI
+       Multi-move search and tactical planning.
+    ======================================================== */
 
-            return randomItem(analyses);
+    function selectAdvancedMove(analyses) {
 
-        }
+        if (!analyses.length) return null;
 
-        // Level 2: Random choice among the top 8 moves.
+        const bestScore = analyses[0].score;
 
-        if (level === 2) {
+        const tolerance = 35;
 
-            return randomItem(
-                analyses.slice(0, 8)
-            );
+        const candidates = analyses.filter(
+            item =>
+                item.score >= bestScore - tolerance
+        );
 
-        }
+        return randomItem(candidates);
+    }
 
-        // Level 3: Random choice among the top 4 moves.
+    /* ========================================================
+       14. EXPERT AI
+       Chooses the highest evaluated move.
+    ======================================================== */
 
-        if (level === 3) {
+    function selectExpertMove(analyses) {
 
-            return randomItem(
-                analyses.slice(0, 4)
-            );
-
-        }
-
-        // Level 4: Best evaluated move.
-        // Randomizes between equally scored moves.
+        if (!analyses.length) return null;
 
         const bestScore = analyses[0].score;
 
@@ -336,7 +614,7 @@
     }
 
     /* ========================================================
-       10. MAIN AI FUNCTION
+       15. MAIN AI FUNCTION
     ======================================================== */
 
     function chooseMove(state, difficulty = 1) {
@@ -344,122 +622,238 @@
         if (!validateState(state)) {
 
             return {
-                ok: false,
-                error: "حالة المباراة غير صالحة."
-            };
 
+                ok: false,
+
+                error: "حالة المباراة غير صالحة."
+
+            };
         }
 
         if (state.ended) {
 
             return {
+
                 ok: false,
+
                 error: "المباراة منتهية."
-            };
 
+            };
         }
 
-        const analyses = analyzeMoves(state);
+        const engine = getEngine();
 
-        if (!analyses.length) {
-
-            return {
-                ok: false,
-                error: "لا توجد حركات متاحة للروبوت."
-            };
-
-        }
-
-        const selected = selectMove(
-            analyses,
+        const level = normalizeDifficulty(
             difficulty
         );
+
+        const legalMoves = engine.getLegalMoves(state);
+
+        if (!legalMoves.length) {
+
+            return {
+
+                ok: false,
+
+                error: "لا توجد حركات متاحة للروبوت."
+
+            };
+        }
+
+        let analyses = [];
+
+        let selected = null;
+
+        let searchedNodes = 0;
+
+        let searchedDepth = 0;
+
+        /* BEGINNER */
+
+        if (level === 1) {
+
+            analyses = legalMoves.map(move => ({
+                move,
+                score: 0
+            }));
+
+            selected = selectBeginnerMove(analyses);
+
+        }
+
+        /* MEDIUM */
+
+        else if (level === 2) {
+
+            analyses = analyzeMoves(state);
+
+            selected = selectMediumMove(analyses);
+
+        }
+
+        /* ADVANCED */
+
+        else if (level === 3) {
+
+            const search = analyzeDeepMoves(
+                state,
+                3
+            );
+
+            analyses = search.results;
+
+            searchedNodes = search.nodes;
+
+            searchedDepth = search.depth;
+
+            selected = selectAdvancedMove(analyses);
+
+        }
+
+        /* EXPERT */
+
+        else {
+
+            const search = analyzeDeepMoves(
+                state,
+                4
+            );
+
+            analyses = search.results;
+
+            searchedNodes = search.nodes;
+
+            searchedDepth = search.depth;
+
+            selected = selectExpertMove(analyses);
+
+        }
 
         if (!selected) {
 
             return {
-                ok: false,
-                error: "تعذر اختيار حركة."
-            };
 
+                ok: false,
+
+                error: "تعذر اختيار حركة."
+
+            };
         }
 
         return {
+
             ok: true,
 
             move: selected.move,
 
             analysis: {
+
                 score: selected.score,
-                check: selected.check,
-                checkmate: selected.checkmate,
-                draw: selected.draw
+
+                check: Boolean(selected.check),
+
+                checkmate: Boolean(selected.checkmate),
+
+                draw: Boolean(selected.draw),
+
+                searchedNodes,
+
+                searchedDepth
+
             },
 
-            difficulty: normalizeDifficulty(difficulty),
+            difficulty: level,
 
             totalAnalyzed: analyses.length
+
         };
     }
 
     /* ========================================================
-       11. RANDOM MOVE
+       16. RANDOM MOVE
     ======================================================== */
 
     function getRandomMove(state) {
 
         if (!validateState(state)) return null;
 
-        const moves = getEngine().getLegalMoves(state);
-
-        return randomItem(moves);
+        return randomItem(
+            getEngine().getLegalMoves(state)
+        );
     }
 
     /* ========================================================
-       12. BEST MOVE
+       17. BEST MOVE
     ======================================================== */
 
     function getBestMove(state) {
 
         const result = chooseMove(state, 4);
 
-        return result.ok ? result.move : null;
+        return result.ok
+            ? result.move
+            : null;
     }
 
     /* ========================================================
-       13. AI INFORMATION
+       18. AI INFORMATION
     ======================================================== */
 
     function getInformation() {
 
         return {
+
             name: "Chess Arena AI",
+
             version: CONFIG.VERSION,
 
             levels: {
-                1: "Easy",
+
+                1: "Beginner",
+
                 2: "Medium",
-                3: "Hard",
+
+                3: "Advanced",
+
                 4: "Expert"
+
             },
 
             features: [
-                "Random legal moves",
+
+                "Legal move generation",
+
                 "Material evaluation",
+
                 "Center control",
+
                 "Check detection",
+
                 "Checkmate detection",
+
                 "Promotion awareness",
+
                 "Castling awareness",
+
                 "En passant awareness",
+
+                "Minimax search",
+
+                "Alpha-Beta pruning",
+
+                "Multi-ply analysis",
+
                 "Difficulty selection",
-                "Move analysis"
+
+                "Position evaluation"
+
             ]
+
         };
     }
 
     /* ========================================================
-       14. PUBLIC API
+       19. PUBLIC API
     ======================================================== */
 
     const ChessAI = Object.freeze({
@@ -477,23 +871,27 @@
         getInformation,
 
         getVersion() {
+
             return CONFIG.VERSION;
+
         },
 
         getLevels() {
+
             return { ...CONFIG.LEVELS };
+
         }
 
     });
 
     /* ========================================================
-       15. REGISTER AI
+       20. REGISTER AI
     ======================================================== */
 
     window.ChessAI = ChessAI;
 
     console.info(
-        "[Chess Arena] AI Engine loaded successfully."
+        "[Chess Arena] Advanced AI Engine loaded successfully."
     );
 
 })();
