@@ -2,8 +2,34 @@
    CHESS ARENA
    MAIN APPLICATION CONTROLLER
    FILE: Chess.js
-   VERSION: 1.0
-   RESPONSIBILITY: Application management and module integration
+   VERSION: 1.1.0
+
+   RESPONSIBILITY:
+   - Application management
+   - Module integration
+   - Local chess games
+   - Computer games
+   - AI integration
+   - Board rendering and interaction
+   - Move history and undo
+   - Promotion
+   - Game timer
+   - Hints
+   - Training
+   - Analysis
+   - Statistics
+   - Storage
+   - Sound and settings
+
+   SCRIPT LOAD ORDER:
+   1. Engine.js
+   2. AI.js
+   3. Analysis.js
+   4. Training.js
+   5. Sound.js
+   6. Stats.js
+   7. Storage.js
+   8. Chess.js
 ============================================================ */
 
 "use strict";
@@ -15,34 +41,57 @@
     ======================================================== */
 
     const CONFIG = Object.freeze({
+
         name: "Chess Arena",
-        version: "1.0.0",
+
+        version: "1.1.0",
+
         storageKey: "chessArenaData",
+
         defaultRating: 1200,
+
         defaultDifficulty: 1,
+
         updateInterval: 1000,
-        boardSize: 8
+
+        boardSize: 8,
+
+        aiDelay: 350,
+
+        maxUndoPerComputerTurn: 2
+
     });
+
 
     /* ========================================================
        2. APPLICATION MODULES
     ======================================================== */
 
     const Modules = {
+
         Engine: () => window.ChessEngine,
+
         AI: () => window.ChessAI,
+
         Analysis: () => window.ChessAnalysis,
+
         Training: () => window.ChessTraining,
+
         Sound: () => window.ChessSound,
+
         Stats: () => window.ChessStats,
+
         Storage: () => window.ChessStorage
+
     };
+
 
     /* ========================================================
        3. APPLICATION STATE
     ======================================================== */
 
     const State = {
+
         initialized: false,
 
         game: null,
@@ -79,8 +128,14 @@
 
         aiThinking: false,
 
-        promotionPending: false
+        promotionPending: false,
+
+        promotionElement: null,
+
+        resultRecorded: false
+
     };
+
 
     /* ========================================================
        4. DOM ELEMENTS
@@ -91,6 +146,7 @@
     function cacheDOM() {
 
         const ids = [
+
             "app",
             "mainHeader",
             "mainContent",
@@ -116,17 +172,24 @@
             "historyContent",
             "statsContent",
             "settingsContent"
+
         ];
 
         ids.forEach(id => {
+
             DOM[id] = document.getElementById(id);
+
         });
 
     }
 
+
     function getElement(id) {
+
         return document.getElementById(id);
+
     }
+
 
     /* ========================================================
        5. MODULE VALIDATION
@@ -135,6 +198,7 @@
     function validateModules() {
 
         const required = [
+
             "Engine",
             "AI",
             "Analysis",
@@ -142,22 +206,38 @@
             "Sound",
             "Stats",
             "Storage"
+
         ];
 
-        const missing = required.filter(name => !Modules[name]());
+        const missing = required.filter(name => {
+
+            try {
+
+                return !Modules[name]();
+
+            } catch (error) {
+
+                return true;
+
+            }
+
+        });
 
         if (missing.length) {
+
             console.error(
                 "[Chess Arena] Missing modules:",
                 missing
             );
 
             return false;
+
         }
 
         const engine = Modules.Engine();
 
         const requiredEngineMethods = [
+
             "createGame",
             "getBoard",
             "getLegalMoves",
@@ -165,23 +245,42 @@
             "undoMove",
             "getStatus",
             "getHistory"
+
         ];
 
         const invalid = requiredEngineMethods.filter(
+
             method => typeof engine[method] !== "function"
+
         );
 
         if (invalid.length) {
+
             console.error(
                 "[Chess Arena] Invalid Engine API:",
                 invalid
             );
 
             return false;
+
+        }
+
+        const ai = Modules.AI();
+
+        if (typeof ai.chooseMove !== "function") {
+
+            console.error(
+                "[Chess Arena] AI.chooseMove is missing."
+            );
+
+            return false;
+
         }
 
         return true;
+
     }
+
 
     /* ========================================================
        6. APPLICATION INITIALIZATION
@@ -194,17 +293,23 @@
         cacheDOM();
 
         bindNavigation();
+
         bindHeaderActions();
+
         bindGameActions();
+
         bindComputerControls();
 
         loadSettings();
 
         if (!validateModules()) {
+
             showApplicationError(
-                "تعذر تشغيل اللعبة. بعض الملفات لم تكتمل برمجتها أو لم يتم ربطها بشكل صحيح."
+                "تعذر تشغيل اللعبة. تأكد من وجود جميع الملفات وترتيب تحميلها بشكل صحيح."
             );
+
             return;
+
         }
 
         initializeGame();
@@ -218,10 +323,13 @@
         navigateTo("home");
 
         console.info(
+
             `[${CONFIG.name}] Version ${CONFIG.version} initialized successfully.`
+
         );
 
     }
+
 
     /* ========================================================
        7. APPLICATION ERROR HANDLING
@@ -230,31 +338,48 @@
     function showApplicationError(message) {
 
         if (DOM.gameStatus) {
+
             DOM.gameStatus.textContent = message;
+
         }
 
         if (DOM.chessBoard) {
+
             DOM.chessBoard.innerHTML = `
+
                 <div class="application-error">
+
                     <h3>تعذر تشغيل الشطرنج</h3>
+
                     <p>${escapeHTML(message)}</p>
+
                 </div>
+
             `;
+
         }
 
     }
+
 
     function escapeHTML(value) {
 
         return String(value).replace(/[&<>"']/g, char => ({
+
             "&": "&amp;",
+
             "<": "&lt;",
+
             ">": "&gt;",
+
             '"': "&quot;",
+
             "'": "&#039;"
+
         })[char]);
 
     }
+
 
     /* ========================================================
        8. NAVIGATION SYSTEM
@@ -269,7 +394,9 @@
                 const page = button.dataset.page;
 
                 if (page) {
+
                     navigateTo(page);
+
                 }
 
             });
@@ -278,22 +405,35 @@
 
     }
 
+
     function navigateTo(page) {
 
         const pageMap = {
+
             home: "homePage",
+
             play: "playPage",
+
             computer: "computerPage",
+
             training: "trainingPage",
+
             analysis: "analysisPage",
+
             history: "historyPage",
+
             stats: "statsPage",
+
             settings: "settingsPage"
+
         };
 
         if (!pageMap[page]) {
+
             console.warn("Unknown page:", page);
+
             return;
+
         }
 
         State.currentPage = page;
@@ -303,7 +443,9 @@
             const element = getElement(id);
 
             if (element) {
+
                 element.hidden = true;
+
             }
 
         });
@@ -311,14 +453,19 @@
         const target = getElement(pageMap[page]);
 
         if (target) {
+
             target.hidden = false;
+
         }
 
         document.querySelectorAll("[data-page]").forEach(button => {
 
             button.classList.toggle(
+
                 "active",
+
                 button.dataset.page === page
+
             );
 
         });
@@ -327,39 +474,55 @@
 
     }
 
+
     function renderPage(page) {
 
         switch (page) {
 
             case "play":
+
             case "computer":
+
                 renderBoard();
+
                 updateGameInterface();
+
                 break;
 
             case "training":
+
                 renderTraining();
+
                 break;
 
             case "analysis":
+
                 renderAnalysis();
+
                 break;
 
             case "history":
+
                 renderHistory();
+
                 break;
 
             case "stats":
+
                 renderStats();
+
                 break;
 
             case "settings":
+
                 renderSettings();
+
                 break;
 
         }
 
     }
+
 
     /* ========================================================
        9. HEADER ACTIONS
@@ -369,44 +532,70 @@
 
         if (DOM.soundToggle) {
 
-            DOM.soundToggle.addEventListener("click", toggleSound);
+            DOM.soundToggle.addEventListener(
+
+                "click",
+
+                toggleSound
+
+            );
 
         }
 
         if (DOM.themeToggle) {
 
-            DOM.themeToggle.addEventListener("click", toggleTheme);
+            DOM.themeToggle.addEventListener(
+
+                "click",
+
+                toggleTheme
+
+            );
 
         }
 
     }
+
 
     function toggleSound() {
 
         State.soundEnabled = !State.soundEnabled;
 
         if (DOM.soundToggle) {
+
             DOM.soundToggle.textContent =
+
                 State.soundEnabled ? "🔊" : "🔇";
+
         }
 
         saveSettings();
 
     }
+
 
     function toggleTheme() {
 
         document.body.classList.toggle("light-theme");
 
-        const light = document.body.classList.contains("light-theme");
+        const light = document.body.classList.contains(
+
+            "light-theme"
+
+        );
 
         if (DOM.themeToggle) {
-            DOM.themeToggle.textContent = light ? "☀️" : "🌙";
+
+            DOM.themeToggle.textContent =
+
+                light ? "☀️" : "🌙";
+
         }
 
         saveSettings();
 
     }
+
 
     /* ========================================================
        10. GAME INITIALIZATION
@@ -415,6 +604,10 @@
     function initializeGame() {
 
         const engine = Modules.Engine();
+
+        stopGameTimer();
+
+        removePromotionDialog();
 
         State.game = engine.createGame();
 
@@ -434,15 +627,20 @@
 
         State.startTime = null;
 
+        State.aiThinking = false;
+
         State.promotionPending = false;
 
-        stopGameTimer();
+        State.resultRecorded = false;
 
         renderBoard();
 
         updateGameInterface();
 
+        updateDuration();
+
     }
+
 
     /* ========================================================
        11. GAME ACTIONS
@@ -451,71 +649,200 @@
     function bindGameActions() {
 
         if (DOM.newGameBtn) {
+
             DOM.newGameBtn.addEventListener(
+
                 "click",
+
                 startNewGame
+
             );
+
         }
 
         if (DOM.undoMoveBtn) {
+
             DOM.undoMoveBtn.addEventListener(
+
                 "click",
+
                 undoMove
+
             );
+
         }
 
         if (DOM.flipBoardBtn) {
+
             DOM.flipBoardBtn.addEventListener(
+
                 "click",
+
                 flipBoard
+
             );
+
         }
 
         if (DOM.hintBtn) {
+
             DOM.hintBtn.addEventListener(
+
                 "click",
+
                 requestHint
+
             );
+
         }
 
         if (DOM.resignBtn) {
+
             DOM.resignBtn.addEventListener(
+
                 "click",
+
                 resignGame
+
             );
+
         }
 
     }
 
+
     function startNewGame() {
 
         if (
+
             State.gameStarted &&
+
             !State.gameEnded &&
+
             !window.confirm("هل تريد بدء مباراة جديدة؟")
+
         ) {
+
             return;
+
         }
+
+        const previousMode = State.mode;
+
+        const previousDifficulty = State.difficulty;
+
+        const previousColor = State.playerColor;
 
         stopGameTimer();
 
-        State.mode = "local";
+        if (previousMode === "computer") {
+
+            State.mode = "computer";
+
+            State.difficulty = previousDifficulty;
+
+            State.playerColor = previousColor;
+
+        } else {
+
+            State.mode = "local";
+
+            State.playerColor = "white";
+
+        }
 
         initializeGame();
 
         navigateTo("play");
 
+        if (
+
+            State.mode === "computer" &&
+
+            State.playerColor === "black"
+
+        ) {
+
+            requestComputerMove();
+
+        }
+
     }
+
 
     function undoMove() {
 
-        if (!State.game || State.gameEnded) return;
+        if (
+
+            !State.game ||
+
+            State.aiThinking ||
+
+            State.promotionPending
+
+        ) {
+
+            return;
+
+        }
 
         const engine = Modules.Engine();
 
-        const success = engine.undoMove(State.game);
+        let history = engine.getHistory(State.game);
 
-        if (!success) return;
+        if (!history || !history.length) return;
+
+        stopGameTimer();
+
+        let undoCount = 1;
+
+        if (State.mode === "computer") {
+
+            undoCount = CONFIG.maxUndoPerComputerTurn;
+
+        }
+
+        let undone = 0;
+
+        for (let i = 0; i < undoCount; i++) {
+
+            history = engine.getHistory(State.game);
+
+            if (!history || !history.length) break;
+
+            const success = engine.undoMove(State.game);
+
+            if (!success) break;
+
+            undone++;
+
+            if (State.mode === "computer") {
+
+                const status = engine.getStatus(State.game);
+
+                if (
+
+                    !status ||
+
+                    status.turn === State.playerColor
+
+                ) {
+
+                    break;
+
+                }
+
+            }
+
+        }
+
+        if (!undone) {
+
+            updateGameInterface();
+
+            return;
+
+        }
 
         State.selectedSquare = null;
 
@@ -523,17 +850,44 @@
 
         State.legalMoves = [];
 
-        State.gameEnded = false;
+        State.promotionPending = false;
 
         State.moveHistory = engine.getHistory(State.game);
+
+        const status = engine.getStatus(State.game);
+
+        State.gameEnded = Boolean(status && status.over);
+
+        State.gameStarted = State.moveHistory.length > 0;
+
+        State.resultRecorded = false;
+
+        if (State.gameStarted && !State.gameEnded) {
+
+            State.startTime =
+
+                Date.now() - State.elapsedSeconds * 1000;
+
+            startGameTimer();
+
+        } else {
+
+            State.startTime = null;
+
+            State.elapsedSeconds = 0;
+
+        }
 
         updateGameInterface();
 
         renderBoard();
 
+        updateDuration();
+
         saveGame();
 
     }
+
 
     function flipBoard() {
 
@@ -543,12 +897,27 @@
 
     }
 
+
     function resignGame() {
 
-        if (!State.game || State.gameEnded) return;
+        if (
+
+            !State.game ||
+
+            State.gameEnded ||
+
+            State.aiThinking
+
+        ) {
+
+            return;
+
+        }
 
         if (!window.confirm("هل تريد إنهاء المباراة؟")) {
+
             return;
+
         }
 
         State.gameEnded = true;
@@ -559,7 +928,10 @@
 
         recordGameResult("resigned");
 
+        updateGameInterface();
+
     }
+
 
     /* ========================================================
        12. COMPUTER CONTROLS
@@ -570,40 +942,68 @@
         if (!DOM.startComputerGame) return;
 
         DOM.startComputerGame.addEventListener(
+
             "click",
+
             startComputerGame
+
         );
 
     }
 
+
     function startComputerGame() {
 
+        if (
+
+            State.gameStarted &&
+
+            !State.gameEnded &&
+
+            !window.confirm("هل تريد إنهاء المباراة الحالية وبدء مباراة مع الروبوت؟")
+
+        ) {
+
+            return;
+
+        }
+
         const difficulty = DOM.aiDifficulty
+
             ? Number(DOM.aiDifficulty.value)
-            : 1;
+
+            : CONFIG.defaultDifficulty;
 
         const color = DOM.playerColor
+
             ? DOM.playerColor.value
+
             : "white";
 
         if (![1, 2, 3, 4].includes(difficulty)) {
+
             updateStatus("مستوى الصعوبة غير صالح.");
+
             return;
+
         }
 
         if (!["white", "black", "random"].includes(color)) {
-            updateStatus("لون القطع غير صالح.");
-            return;
-        }
 
-        stopGameTimer();
+            updateStatus("لون القطع غير صالح.");
+
+            return;
+
+        }
 
         State.mode = "computer";
 
         State.difficulty = difficulty;
 
         State.playerColor = color === "random"
-            ? Math.random() < 0.5 ? "white" : "black"
+
+            ? (Math.random() < 0.5 ? "white" : "black")
+
             : color;
 
         initializeGame();
@@ -613,30 +1013,50 @@
         navigateTo("play");
 
         if (State.playerColor === "black") {
+
             requestComputerMove();
+
         }
 
     }
 
+
     /* ========================================================
-       13. BOARD RENDERING
+       13. BOARD PIECES
     ======================================================== */
 
     const PIECES = {
+
         wK: "♔",
+
         wQ: "♕",
+
         wR: "♖",
+
         wB: "♗",
+
         wN: "♘",
+
         wP: "♙",
 
         bK: "♚",
+
         bQ: "♛",
+
         bR: "♜",
+
         bB: "♝",
+
         bN: "♞",
+
         bP: "♟"
+
     };
+
+
+    /* ========================================================
+       14. BOARD RENDERING
+    ======================================================== */
 
     function renderBoard() {
 
@@ -646,9 +1066,18 @@
 
         const board = engine.getBoard(State.game);
 
-        if (!Array.isArray(board) || board.length !== 8) {
+        if (
+
+            !Array.isArray(board) ||
+
+            board.length !== CONFIG.boardSize
+
+        ) {
+
             showApplicationError("بيانات الرقعة غير صالحة.");
+
             return;
+
         }
 
         DOM.chessBoard.innerHTML = "";
@@ -656,17 +1085,31 @@
         const rows = [];
 
         for (let row = 0; row < 8; row++) {
+
             for (let col = 0; col < 8; col++) {
+
                 rows.push({
+
                     row,
+
                     col,
-                    square: String.fromCharCode(97 + col) + (8 - row)
+
+                    square:
+
+                        String.fromCharCode(97 + col) +
+
+                        (8 - row)
+
                 });
+
             }
+
         }
 
         if (State.boardFlipped) {
+
             rows.reverse();
+
         }
 
         rows.forEach(item => {
@@ -678,7 +1121,9 @@
             const cell = document.createElement("div");
 
             cell.className =
+
                 "chess-square " +
+
                 ((row + col) % 2 === 0 ? "light" : "dark");
 
             cell.dataset.square = square;
@@ -686,22 +1131,35 @@
             cell.setAttribute("role", "gridcell");
 
             cell.setAttribute(
+
                 "aria-label",
+
                 `مربع ${square}`
+
             );
 
             if (State.selectedSquare === square) {
+
                 cell.classList.add("selected");
+
             }
 
             if (
+
                 State.lastMove &&
+
                 (
+
                     State.lastMove.from === square ||
+
                     State.lastMove.to === square
+
                 )
+
             ) {
+
                 cell.classList.add("last-move");
+
             }
 
             if (piece) {
@@ -710,8 +1168,7 @@
 
                 pieceElement.className = "chess-piece";
 
-                pieceElement.textContent =
-                    PIECES[piece] || "";
+                pieceElement.textContent = PIECES[piece] || "";
 
                 pieceElement.dataset.piece = piece;
 
@@ -719,19 +1176,32 @@
 
             }
 
-            if (State.legalMoves.some(move => move.to === square)) {
+            if (
+
+                State.legalMoves.some(
+
+                    move => move.to === square
+
+                )
+
+            ) {
 
                 const indicator = document.createElement("span");
 
-                indicator.className =
-                    piece ? "capture-indicator" : "move-indicator";
+                indicator.className = piece
+
+                    ? "capture-indicator"
+
+                    : "move-indicator";
 
                 cell.appendChild(indicator);
 
             }
 
             cell.addEventListener("click", () => {
+
                 handleSquareClick(square);
+
             });
 
             DOM.chessBoard.appendChild(cell);
@@ -740,26 +1210,39 @@
 
     }
 
+
     /* ========================================================
-       14. BOARD INTERACTION
+       15. BOARD INTERACTION
     ======================================================== */
 
     function handleSquareClick(square) {
 
         if (
+
             !State.game ||
+
             State.gameEnded ||
+
             State.aiThinking ||
+
             State.promotionPending
+
         ) {
+
             return;
+
         }
 
         if (
+
             State.mode === "computer" &&
+
             !isPlayerTurn()
+
         ) {
+
             return;
+
         }
 
         const engine = Modules.Engine();
@@ -769,16 +1252,23 @@
         if (State.selectedSquare) {
 
             const matching = moves.filter(move =>
+
                 move.from === State.selectedSquare &&
+
                 move.to === square
+
             );
 
             if (matching.length) {
 
                 if (matching.length > 1) {
+
                     handlePromotion(matching);
+
                 } else {
+
                     executeMove(matching[0]);
+
                 }
 
                 return;
@@ -789,12 +1279,20 @@
 
         const hasPiece = getPieceAt(square);
 
-        if (hasPiece && isCurrentPlayerPiece(hasPiece)) {
+        if (
+
+            hasPiece &&
+
+            isCurrentPlayerPiece(hasPiece)
+
+        ) {
 
             State.selectedSquare = square;
 
             State.legalMoves = moves.filter(
+
                 move => move.from === square
+
             );
 
             playSound("select");
@@ -813,7 +1311,10 @@
 
     }
 
+
     function getPieceAt(square) {
+
+        if (!State.game) return null;
 
         const board = Modules.Engine().getBoard(State.game);
 
@@ -825,41 +1326,75 @@
 
     }
 
+
     function isCurrentPlayerPiece(piece) {
 
-        const turn = Modules.Engine().getStatus(State.game).turn;
+        const engine = Modules.Engine();
 
-        return piece.startsWith(turn === "white" ? "w" : "b");
+        const turn = typeof engine.getTurn === "function"
+
+            ? engine.getTurn(State.game)
+
+            : engine.getStatus(State.game).turn;
+
+        return piece.startsWith(
+
+            turn === "white" ? "w" : "b"
+
+        );
 
     }
+
 
     function isPlayerTurn() {
 
-        const status = Modules.Engine().getStatus(State.game);
+        if (!State.game) return false;
 
-        return status.turn === State.playerColor;
+        const engine = Modules.Engine();
+
+        const status = engine.getStatus(State.game);
+
+        return Boolean(
+
+            status &&
+
+            status.turn === State.playerColor
+
+        );
 
     }
 
+
     /* ========================================================
-       15. PROMOTION
+       16. PROMOTION
     ======================================================== */
 
     function handlePromotion(moves) {
 
         const promotionMoves = moves.filter(
+
             move => move.promotion
+
         );
 
         if (!promotionMoves.length) return;
 
+        if (!DOM.pageContent) return;
+
+        removePromotionDialog();
+
         State.promotionPending = true;
 
         const choices = {
+
             q: "وزير",
+
             r: "قلعة",
+
             b: "فيل",
+
             n: "حصان"
+
         };
 
         const wrapper = document.createElement("div");
@@ -876,12 +1411,15 @@
 
             const button = document.createElement("button");
 
+            button.type = "button";
+
             button.textContent =
+
                 choices[move.promotion] || move.promotion;
 
             button.addEventListener("click", () => {
 
-                wrapper.remove();
+                removePromotionDialog();
 
                 State.promotionPending = false;
 
@@ -895,11 +1433,13 @@
 
         const cancel = document.createElement("button");
 
+        cancel.type = "button";
+
         cancel.textContent = "إلغاء";
 
         cancel.addEventListener("click", () => {
 
-            wrapper.remove();
+            removePromotionDialog();
 
             State.promotionPending = false;
 
@@ -909,28 +1449,73 @@
 
         DOM.pageContent.appendChild(wrapper);
 
+        State.promotionElement = wrapper;
+
     }
 
+
+    function removePromotionDialog() {
+
+        if (State.promotionElement) {
+
+            State.promotionElement.remove();
+
+            State.promotionElement = null;
+
+        }
+
+        const existing = document.querySelector(
+
+            ".promotion-dialog"
+
+        );
+
+        if (existing) {
+
+            existing.remove();
+
+        }
+
+        State.promotionPending = false;
+
+    }
+
+
     /* ========================================================
-       16. MOVE EXECUTION
+       17. MOVE EXECUTION
     ======================================================== */
 
     function executeMove(move) {
 
-        if (State.gameEnded || !State.game) return;
+        if (
+
+            State.gameEnded ||
+
+            !State.game ||
+
+            !move
+
+        ) {
+
+            return false;
+
+        }
 
         const engine = Modules.Engine();
 
         const result = engine.makeMove(
+
             State.game,
+
             move
+
         );
 
         if (!result || result.ok !== true) {
 
-            console.warn("Move rejected:", move);
+            console.warn("Move rejected:", move, result);
 
-            return;
+            return false;
 
         }
 
@@ -945,8 +1530,11 @@
         }
 
         State.lastMove = {
+
             from: move.from,
+
             to: move.to
+
         };
 
         State.selectedSquare = null;
@@ -966,75 +1554,184 @@
         checkGameEnd();
 
         if (
+
             !State.gameEnded &&
-            State.mode === "computer"
+
+            State.mode === "computer" &&
+
+            !isPlayerTurn()
+
         ) {
-            if (!isPlayerTurn()) {
-                requestComputerMove();
-            }
+
+            requestComputerMove();
+
         }
+
+        return true;
 
     }
 
+
     /* ========================================================
-       17. COMPUTER MOVE
+       18. COMPUTER MOVE
     ======================================================== */
 
     async function requestComputerMove() {
 
         if (
+
             State.gameEnded ||
+
             State.aiThinking ||
-            State.mode !== "computer"
+
+            State.mode !== "computer" ||
+
+            !State.game
+
         ) {
+
             return;
+
+        }
+
+        if (isPlayerTurn()) {
+
+            return;
+
         }
 
         const ai = Modules.AI();
 
-        if (typeof ai.chooseMove !== "function") {
+        if (
+
+            !ai ||
+
+            typeof ai.chooseMove !== "function"
+
+        ) {
+
             updateStatus("محرك الروبوت غير جاهز.");
+
             return;
+
         }
 
         State.aiThinking = true;
 
         updateStatus("الروبوت يفكر...");
 
+        if (DOM.undoMoveBtn) {
+
+            DOM.undoMoveBtn.disabled = true;
+
+        }
+
         try {
 
             await new Promise(resolve =>
-                setTimeout(resolve, 350)
+
+                window.setTimeout(
+
+                    resolve,
+
+                    CONFIG.aiDelay
+
+                )
+
             );
 
-            const move = await ai.chooseMove(
-                State.game,
-                State.difficulty
-            );
+            if (State.gameEnded || !State.game) {
 
-            if (!move) {
-                checkGameEnd();
                 return;
+
             }
 
-            executeMove(move);
+            /*
+             * AI.js returns:
+             *
+             * {
+             *   ok: true,
+             *   move: {...},
+             *   analysis: {...},
+             *   difficulty: 1,
+             *   totalAnalyzed: 20
+             * }
+             *
+             * Therefore, executeMove must receive
+             * result.move, not the entire result.
+             */
+
+            const result = await ai.chooseMove(
+
+                State.game,
+
+                State.difficulty
+
+            );
+
+            if (
+
+                !result ||
+
+                result.ok !== true ||
+
+                !result.move
+
+            ) {
+
+                checkGameEnd();
+
+                if (result && result.error) {
+
+                    updateStatus(result.error);
+
+                } else if (!State.gameEnded) {
+
+                    updateStatus("لم يتمكن الروبوت من اختيار نقلة.");
+
+                }
+
+                return;
+
+            }
+
+            executeMove(result.move);
 
         } catch (error) {
 
             console.error("AI error:", error);
 
-            updateStatus("حدث خطأ أثناء تفكير الروبوت.");
+            updateStatus(
+
+                "حدث خطأ أثناء تفكير الروبوت."
+
+            );
 
         } finally {
 
             State.aiThinking = false;
 
+            if (DOM.undoMoveBtn) {
+
+                const history = State.game
+
+                    ? Modules.Engine().getHistory(State.game)
+
+                    : [];
+
+                DOM.undoMoveBtn.disabled =
+
+                    !history || history.length === 0;
+
+            }
+
         }
 
     }
 
+
     /* ========================================================
-       18. GAME STATUS
+       19. GAME STATUS
     ======================================================== */
 
     function checkGameEnd() {
@@ -1042,8 +1739,12 @@
         if (!State.game) return;
 
         const status = Modules.Engine().getStatus(
+
             State.game
+
         );
+
+        if (!status) return;
 
         if (status.over) {
 
@@ -1051,32 +1752,44 @@
 
             stopGameTimer();
 
-            updateStatus(status.message);
+            updateStatus(status.message || "انتهت المباراة.");
 
             playSound("gameEnd");
 
-            recordGameResult(
-                status.checkmate ? "checkmate" : "draw"
-            );
+            const result = status.checkmate
+
+                ? "checkmate"
+
+                : "draw";
+
+            recordGameResult(result);
+
+            updateGameInterface();
 
             return;
 
         }
 
-        updateStatus(status.message);
+        State.gameEnded = false;
+
+        updateStatus(status.message || "");
 
     }
+
 
     function updateStatus(message) {
 
         if (DOM.gameStatus) {
-            DOM.gameStatus.textContent = message;
+
+            DOM.gameStatus.textContent = message || "";
+
         }
 
     }
 
+
     /* ========================================================
-       19. GAME INTERFACE
+       20. GAME INTERFACE
     ======================================================== */
 
     function updateGameInterface() {
@@ -1085,12 +1798,14 @@
 
         const engine = Modules.Engine();
 
-        const history = engine.getHistory(State.game);
+        const history = engine.getHistory(State.game) || [];
 
         State.moveHistory = history;
 
         if (DOM.moveCount) {
+
             DOM.moveCount.textContent = history.length;
+
         }
 
         if (DOM.moveHistory) {
@@ -1104,7 +1819,18 @@
                 item.className = "history-entry";
 
                 item.textContent =
-                    `${index + 1}. ${move.san || move.notation || move.from + " → " + move.to}`;
+
+                    `${index + 1}. ` +
+
+                    (
+
+                        move.san ||
+
+                        move.notation ||
+
+                        `${move.from} → ${move.to}`
+
+                    );
 
                 DOM.moveHistory.appendChild(item);
 
@@ -1114,16 +1840,41 @@
 
         const status = engine.getStatus(State.game);
 
-        updateStatus(status.message);
+        if (status && !State.aiThinking) {
+
+            updateStatus(status.message || "");
+
+        }
 
         if (DOM.undoMoveBtn) {
-            DOM.undoMoveBtn.disabled = history.length === 0;
+
+            DOM.undoMoveBtn.disabled =
+
+                history.length === 0 ||
+
+                State.aiThinking ||
+
+                State.promotionPending;
+
+        }
+
+        if (DOM.hintBtn) {
+
+            DOM.hintBtn.disabled =
+
+                State.gameEnded ||
+
+                State.aiThinking ||
+
+                State.promotionPending;
+
         }
 
     }
 
+
     /* ========================================================
-       20. GAME TIMER
+       21. GAME TIMER
     ======================================================== */
 
     function startApplicationTimer() {
@@ -1132,6 +1883,7 @@
 
     }
 
+
     function startGameTimer() {
 
         if (State.timer) return;
@@ -1139,18 +1891,24 @@
         State.timer = window.setInterval(() => {
 
             if (
+
                 !State.gameStarted ||
+
                 State.gameEnded
+
             ) {
+
                 return;
+
             }
 
             if (State.startTime) {
 
-                State.elapsedSeconds =
-                    Math.floor(
-                        (Date.now() - State.startTime) / 1000
-                    );
+                State.elapsedSeconds = Math.floor(
+
+                    (Date.now() - State.startTime) / 1000
+
+                );
 
             }
 
@@ -1160,11 +1918,12 @@
 
     }
 
+
     function stopGameTimer() {
 
         if (State.timer) {
 
-            clearInterval(State.timer);
+            window.clearInterval(State.timer);
 
             State.timer = null;
 
@@ -1172,34 +1931,73 @@
 
     }
 
+
     function updateDuration() {
 
         if (!DOM.gameDuration) return;
 
         const minutes = Math.floor(
+
             State.elapsedSeconds / 60
+
         );
 
         const seconds = State.elapsedSeconds % 60;
 
         DOM.gameDuration.textContent =
+
             String(minutes).padStart(2, "0") +
+
             ":" +
+
             String(seconds).padStart(2, "0");
 
     }
 
+
     /* ========================================================
-       21. HINT SYSTEM
+       22. HINT SYSTEM
     ======================================================== */
 
     async function requestHint() {
 
-        if (!State.game || State.gameEnded) return;
+        if (
+
+            !State.game ||
+
+            State.gameEnded ||
+
+            State.aiThinking ||
+
+            State.promotionPending
+
+        ) {
+
+            return;
+
+        }
+
+        if (
+
+            State.mode === "computer" &&
+
+            !isPlayerTurn()
+
+        ) {
+
+            return;
+
+        }
 
         const analysis = Modules.Analysis();
 
-        if (typeof analysis.getHint !== "function") {
+        if (
+
+            !analysis ||
+
+            typeof analysis.getHint !== "function"
+
+        ) {
 
             updateStatus("نظام التلميحات غير جاهز.");
 
@@ -1211,22 +2009,47 @@
 
             const hint = await analysis.getHint(State.game);
 
-            if (hint) {
+            if (!hint) {
 
-                State.selectedSquare = hint.from;
+                updateStatus("لا يوجد تلميح متاح حاليًا.");
 
-                State.legalMoves =
-                    Modules.Engine()
-                        .getLegalMoves(State.game)
-                        .filter(move => move.from === hint.from);
-
-                renderBoard();
-
-                updateStatus(
-                    hint.explanation || "تم تحديد نقلة مقترحة."
-                );
+                return;
 
             }
+
+            const suggestedMove = hint.move || hint;
+
+            if (!suggestedMove.from) {
+
+                updateStatus("لم يتم العثور على نقلة مقترحة.");
+
+                return;
+
+            }
+
+            State.selectedSquare = suggestedMove.from;
+
+            State.legalMoves =
+
+                Modules.Engine()
+
+                    .getLegalMoves(State.game)
+
+                    .filter(
+
+                        move => move.from === suggestedMove.from
+
+                    );
+
+            renderBoard();
+
+            updateStatus(
+
+                hint.explanation ||
+
+                "تم تحديد نقلة مقترحة."
+
+            );
 
         } catch (error) {
 
@@ -1238,53 +2061,114 @@
 
     }
 
+
     /* ========================================================
-       22. TRAINING MODULE
+       23. TRAINING MODULE
     ======================================================== */
 
     function renderTraining() {
 
         const training = Modules.Training();
 
-        if (typeof training.render !== "function") return;
+        if (
+
+            !training ||
+
+            typeof training.render !== "function"
+
+        ) {
+
+            if (DOM.trainingContent) {
+
+                DOM.trainingContent.textContent =
+
+                    "نظام التدريب غير جاهز.";
+
+            }
+
+            return;
+
+        }
 
         training.render(DOM.trainingContent);
 
     }
 
+
     /* ========================================================
-       23. ANALYSIS MODULE
+       24. ANALYSIS MODULE
     ======================================================== */
 
     function renderAnalysis() {
 
         const analysis = Modules.Analysis();
 
-        if (typeof analysis.render !== "function") return;
+        if (
+
+            !analysis ||
+
+            typeof analysis.render !== "function"
+
+        ) {
+
+            if (DOM.analysisContent) {
+
+                DOM.analysisContent.textContent =
+
+                    "نظام التحليل غير جاهز.";
+
+            }
+
+            return;
+
+        }
 
         analysis.render(
+
             DOM.analysisContent,
+
             State.game
+
         );
 
     }
 
+
     /* ========================================================
-       24. STATISTICS MODULE
+       25. STATISTICS MODULE
     ======================================================== */
 
     function renderStats() {
 
         const stats = Modules.Stats();
 
-        if (typeof stats.render !== "function") return;
+        if (
+
+            !stats ||
+
+            typeof stats.render !== "function"
+
+        ) {
+
+            if (DOM.statsContent) {
+
+                DOM.statsContent.textContent =
+
+                    "نظام الإحصائيات غير جاهز.";
+
+            }
+
+            return;
+
+        }
 
         stats.render(DOM.statsContent);
 
     }
 
+
     /* ========================================================
-       25. HISTORY MODULE
+       26. HISTORY MODULE
     ======================================================== */
 
     function renderHistory() {
@@ -1293,9 +2177,16 @@
 
         const storage = Modules.Storage();
 
-        if (typeof storage.getGames !== "function") {
+        if (
+
+            !storage ||
+
+            typeof storage.getGames !== "function"
+
+        ) {
 
             DOM.historyContent.textContent =
+
                 "سجل المباريات غير جاهز.";
 
             return;
@@ -1309,6 +2200,7 @@
         if (!games.length) {
 
             DOM.historyContent.textContent =
+
                 "لا توجد مباريات محفوظة حتى الآن.";
 
             return;
@@ -1322,6 +2214,7 @@
             item.className = "card";
 
             item.textContent =
+
                 `${game.result} - ${game.date}`;
 
             DOM.historyContent.appendChild(item);
@@ -1330,8 +2223,9 @@
 
     }
 
+
     /* ========================================================
-       26. SETTINGS MODULE
+       27. SETTINGS MODULE
     ======================================================== */
 
     function renderSettings() {
@@ -1339,72 +2233,120 @@
         if (!DOM.settingsContent) return;
 
         DOM.settingsContent.textContent =
+
             "إعدادات Chess Arena";
 
     }
+
 
     function loadSettings() {
 
         try {
 
             const saved = localStorage.getItem(
+
                 CONFIG.storageKey + ":settings"
+
             );
 
             if (!saved) return;
 
             const settings = JSON.parse(saved);
 
-            if (typeof settings.soundEnabled === "boolean") {
+            if (
+
+                typeof settings.soundEnabled === "boolean"
+
+            ) {
+
                 State.soundEnabled = settings.soundEnabled;
+
             }
 
             if (settings.theme === "light") {
+
                 document.body.classList.add("light-theme");
+
+            } else {
+
+                document.body.classList.remove("light-theme");
+
             }
 
             if (DOM.soundToggle) {
+
                 DOM.soundToggle.textContent =
+
                     State.soundEnabled ? "🔊" : "🔇";
+
             }
 
             if (DOM.themeToggle) {
+
                 DOM.themeToggle.textContent =
-                    settings.theme === "light" ? "☀️" : "🌙";
+
+                    settings.theme === "light"
+
+                        ? "☀️"
+
+                        : "🌙";
+
             }
 
         } catch (error) {
 
-            console.error("Settings loading error:", error);
+            console.error(
+
+                "Settings loading error:",
+
+                error
+
+            );
 
         }
 
     }
+
 
     function saveSettings() {
 
         try {
 
             localStorage.setItem(
+
                 CONFIG.storageKey + ":settings",
+
                 JSON.stringify({
+
                     soundEnabled: State.soundEnabled,
+
                     theme: document.body.classList.contains(
+
                         "light-theme"
+
                     ) ? "light" : "dark"
+
                 })
+
             );
 
         } catch (error) {
 
-            console.error("Settings saving error:", error);
+            console.error(
+
+                "Settings saving error:",
+
+                error
+
+            );
 
         }
 
     }
 
+
     /* ========================================================
-       27. GAME STORAGE
+       28. GAME STORAGE
     ======================================================== */
 
     function saveGame() {
@@ -1413,50 +2355,118 @@
 
             const storage = Modules.Storage();
 
-            if (typeof storage.saveGame === "function") {
+            if (
+
+                storage &&
+
+                typeof storage.saveGame === "function"
+
+            ) {
 
                 storage.saveGame({
+
                     mode: State.mode,
+
                     history: State.moveHistory,
-                    duration: State.elapsedSeconds
+
+                    duration: State.elapsedSeconds,
+
+                    difficulty: State.difficulty,
+
+                    playerColor: State.playerColor,
+
+                    gameEnded: State.gameEnded,
+
+                    date: new Date().toISOString()
+
                 });
 
             }
 
         } catch (error) {
 
-            console.error("Game saving error:", error);
+            console.error(
+
+                "Game saving error:",
+
+                error
+
+            );
 
         }
 
     }
+
 
     function restoreSavedData() {
 
-        const storage = Modules.Storage();
+        try {
 
-        if (typeof storage.initialize === "function") {
-            storage.initialize();
+            const storage = Modules.Storage();
+
+            if (
+
+                storage &&
+
+                typeof storage.initialize === "function"
+
+            ) {
+
+                storage.initialize();
+
+            }
+
+        } catch (error) {
+
+            console.error(
+
+                "Saved data restoration error:",
+
+                error
+
+            );
+
         }
 
     }
 
+
     /* ========================================================
-       28. GAME RESULTS
+       29. GAME RESULTS
     ======================================================== */
 
     function recordGameResult(result) {
 
+        if (State.resultRecorded) return;
+
+        State.resultRecorded = true;
+
         const stats = Modules.Stats();
 
-        if (typeof stats.recordGame === "function") {
+        if (
+
+            stats &&
+
+            typeof stats.recordGame === "function"
+
+        ) {
 
             stats.recordGame({
+
                 result,
+
                 mode: State.mode,
+
                 moves: State.moveHistory.length,
+
                 duration: State.elapsedSeconds,
+
+                difficulty: State.difficulty,
+
+                playerColor: State.playerColor,
+
                 date: new Date().toISOString()
+
             });
 
         }
@@ -1465,8 +2475,9 @@
 
     }
 
+
     /* ========================================================
-       29. SOUND SYSTEM
+       30. SOUND SYSTEM
     ======================================================== */
 
     function playSound(type) {
@@ -1475,16 +2486,37 @@
 
         const sound = Modules.Sound();
 
-        if (typeof sound.play === "function") {
+        if (
 
-            sound.play(type);
+            sound &&
+
+            typeof sound.play === "function"
+
+        ) {
+
+            try {
+
+                sound.play(type);
+
+            } catch (error) {
+
+                console.warn(
+
+                    "[Chess Arena] Sound error:",
+
+                    error
+
+                );
+
+            }
 
         }
 
     }
 
+
     /* ========================================================
-       30. PUBLIC APPLICATION API
+       31. PUBLIC APPLICATION API
     ======================================================== */
 
     window.ChessApp = Object.freeze({
@@ -1506,18 +2538,51 @@
         getState() {
 
             return {
+
                 mode: State.mode,
+
                 currentPage: State.currentPage,
+
                 gameStarted: State.gameStarted,
+
                 gameEnded: State.gameEnded,
+
                 elapsedSeconds: State.elapsedSeconds,
-                moveCount: State.moveHistory.length
+
+                moveCount: State.moveHistory.length,
+
+                playerColor: State.playerColor,
+
+                difficulty: State.difficulty,
+
+                aiThinking: State.aiThinking
+
             };
 
         },
 
         getGame() {
+
             return State.game;
+
+        },
+
+        getHistory() {
+
+            return State.moveHistory.slice();
+
+        },
+
+        getEngine() {
+
+            return Modules.Engine();
+
+        },
+
+        getAI() {
+
+            return Modules.AI();
+
         },
 
         refresh() {
@@ -1530,16 +2595,21 @@
 
     });
 
+
     /* ========================================================
-       31. START APPLICATION
+       32. START APPLICATION
     ======================================================== */
 
     if (document.readyState === "loading") {
 
         document.addEventListener(
+
             "DOMContentLoaded",
+
             initialize,
+
             { once: true }
+
         );
 
     } else {
